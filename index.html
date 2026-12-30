@@ -301,13 +301,15 @@ setInterval(head, 5000);
 
 function renderLive(v) {
   L = v; head(); if (!v) return;
+  for (const k in pending) { const [m] = pending[k]; if (v.ovr[k] === m && v.ts > pending[k][1]) delete pending[k]; }   // board confirmed
+  if (pendingStage >= 0 && v.stage === pendingStage) pendingStage = -1;
   $('vt').innerHTML = v.tv ? v.t.toFixed(1) + '<i> C</i>' : '--<i> C</i>';
   $('vh').innerHTML = v.tv ? Math.round(v.rh) + '<i> %</i>' : '--<i> %</i>';
   $('vc').innerHTML = v.cv ? v.co2 + '<i> ppm</i>' : '--<i> ppm</i>';
   const al = A.filter(([b]) => v.alarms & b).map(([, t]) => t);
   $('alm').innerHTML = al.length ? '<div class="alm"><b>Alarm</b><br>' + al.map(esc).join('<br>') + '</div>' : '';
   [...$('stg').children].forEach(b => { const s = +b.dataset.s; b.classList.toggle('on', v.stage === s && pendingStage < 0); b.disabled = !P.relays || pendingStage >= 0; });
-  if (pendingStage >= 0) $('stgNote').textContent = 'Sending ' + SG[pendingStage] + ' to the board…';
+  $('stgNote').textContent = pendingStage >= 0 ? 'Sending ' + SG[pendingStage] + ' to the board…' : 'Colonisation: dark, no misting, exhaust only for heat. Pinning and Fruiting: light, misting and CO2 venting on.';
   $('ctl').innerHTML = N.map(([n, k], i) => {
     const m = v.ovr[i], on = v.out[i], w = v.why && v.why[i] ? esc(v.why[i]) : '';
     const hd = m < 0 ? (on ? '<b>ON</b> · auto' : 'Off · auto') : (m ? '<b>Forced ON</b>' : '<b>Forced OFF</b>');
@@ -324,10 +326,10 @@ function renderLive(v) {
 $('ctl').onclick = e => {
   const b = e.target.closest('button[data-c]'); if (!b) return;
   const [ch, mode] = b.dataset.c.split(',').map(Number);
-  pending[ch] = 1; renderLive(L);
+  pending[ch] = [mode, Date.now() - 2000]; renderLive(L);
   api.set('chamber/cmd', { ch, mode, at: api.now() }).then(() => toast(N[ch][0] + ': ' + (mode < 0 ? 'AUTO' : mode ? 'ON' : 'OFF') + ' sent'))
     .catch(err => toast('Not sent: ' + err.message));
-  setTimeout(() => { delete pending[ch]; renderLive(L); }, DEMO ? 800 : 12000);
+  setTimeout(() => { if (pending[ch]) { delete pending[ch]; renderLive(L); } }, DEMO ? 800 : 30000);   // give up waiting
 };
 
 $('stg').onclick = e => {
@@ -337,7 +339,7 @@ $('stg').onclick = e => {
   pendingStage = s; renderLive(L);
   api.set('chamber/cmd', { ch: 9, mode: s, at: api.now() }).then(() => toast('Stage: ' + SG[s] + ' sent'))
     .catch(err => toast('Not sent: ' + err.message));
-  setTimeout(() => { pendingStage = -1; $('stgNote').textContent = 'Colonisation: dark, no misting, exhaust only for heat. Pinning and Fruiting: light, misting and CO2 venting on.'; renderLive(L); }, DEMO ? 800 : 20000);
+  setTimeout(() => { if (pendingStage >= 0) { pendingStage = -1; renderLive(L); } }, DEMO ? 800 : 30000);
 };
 
 /* ---------------- graphs ---------------- */
