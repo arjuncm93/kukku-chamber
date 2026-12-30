@@ -20,9 +20,11 @@ h1{font-size:18px;margin:0;flex:1;letter-spacing:-.01em}
 #dot.ok{background:var(--a)}#dot.old{background:var(--o)}
 .sub{color:var(--m);font-size:13px;margin:2px 0 12px}
 .link{font:inherit;font-size:13px;background:none;border:0;color:var(--m);text-decoration:underline;cursor:pointer;padding:4px}
-nav{display:flex;background:var(--g);border-radius:12px;padding:3px;gap:2px;margin:6px 0 4px}
-nav button{flex:1;font:inherit;font-size:14px;font-weight:500;border:0;background:none;color:var(--m);padding:9px 4px;border-radius:9px;cursor:pointer}
-nav button.on{background:var(--c);color:var(--f);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:center;background:var(--c);border-top:1px solid var(--l);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:200px;font:inherit;font-size:11.5px;font-weight:500;border:0;background:none;color:var(--m);padding:6px 4px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--a);font-weight:600}
+#app{padding-bottom:70px}
 h2{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--m);margin:22px 0 8px}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -107,7 +109,7 @@ td.neg{color:var(--w)}td.pos{color:var(--a)}
 <section id="app" hidden>
 <header><h1>Mushroom chamber</h1><div id="dot"></div><button class="link" id="signout">Sign out</button></header>
 <div class="sub" id="sub">connecting</div>
-<nav id="tabs"><button data-t="ch" class="on">Chamber</button><button data-t="gr">Graphs</button><button data-t="bz">Business</button></nav>
+<nav id="tabs"><button data-t="ch" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Chamber</button><button data-t="gr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>Graphs</button><button data-t="bz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg>Business</button></nav>
 
 <!-- ============ CHAMBER ============ -->
 <div id="t-ch">
@@ -117,6 +119,9 @@ td.neg{color:var(--w)}td.pos{color:var(--a)}
 <div class="card ch"><div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s-6 6.4-6 11.3a6 6 0 0 0 12 0c0-4.9-6-11.3-6-11.3z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></svg>Humidity</div><div class="val" id="vh">--<i> %</i></div></div>
 <div class="card cc"><div class="lab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H8a5 5 0 1 1 1.6-9.7A6 6 0 0 1 21 11.5 3.8 3.8 0 0 1 17.5 19z"/></svg>CO2</div><div class="val" id="vc">--<i> ppm</i></div></div>
 </div>
+<h2>Grow stage</h2>
+<div class="seg" id="stg"><button data-s="0">Colonisation</button><button data-s="1">Pinning</button><button data-s="2">Fruiting</button></div>
+<p class="note" id="stgNote">Colonisation: dark, no misting, exhaust only for heat. Pinning and Fruiting: light, misting and CO2 venting on.</p>
 <h2>Manual control</h2>
 <div class="g2" id="ctl"></div>
 <p class="note">Remote commands go back to AUTO by themselves: misting ON after 30 s at most, the others after 30 min. The board still blocks the pump when the tank is low or the humidity sensor has failed.</p>
@@ -283,7 +288,7 @@ const A = [[1, 'Reservoir empty'], [2, 'Temp/RH sensor failed'], [4, 'CO2 sensor
   [32, 'Humidity stuck high, sensor may be wet'], [64, 'Humidity low despite misting'], [128, 'Pump budget exceeded'], [256, 'CO2 stuck high']];
 const SG = ['Colonisation', 'Pinning', 'Fruiting'];
 const ms = s => s >= 60 ? Math.round(s / 60) + ' min' : s + ' s';
-let L = null, pending = {};
+let L = null, pending = {}, pendingStage = -1;
 
 function ago(ts) { const s = Math.max(0, Math.round((Date.now() - ts) / 1000)); return s < 90 ? s + ' s ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; }
 function head() {
@@ -301,6 +306,8 @@ function renderLive(v) {
   $('vc').innerHTML = v.cv ? v.co2 + '<i> ppm</i>' : '--<i> ppm</i>';
   const al = A.filter(([b]) => v.alarms & b).map(([, t]) => t);
   $('alm').innerHTML = al.length ? '<div class="alm"><b>Alarm</b><br>' + al.map(esc).join('<br>') + '</div>' : '';
+  [...$('stg').children].forEach(b => { const s = +b.dataset.s; b.classList.toggle('on', v.stage === s && pendingStage < 0); b.disabled = !P.relays || pendingStage >= 0; });
+  if (pendingStage >= 0) $('stgNote').textContent = 'Sending ' + SG[pendingStage] + ' to the board…';
   $('ctl').innerHTML = N.map(([n, k], i) => {
     const m = v.ovr[i], on = v.out[i], w = v.why && v.why[i] ? esc(v.why[i]) : '';
     const hd = m < 0 ? (on ? '<b>ON</b> · auto' : 'Off · auto') : (m ? '<b>Forced ON</b>' : '<b>Forced OFF</b>');
@@ -321,6 +328,16 @@ $('ctl').onclick = e => {
   api.set('chamber/cmd', { ch, mode, at: api.now() }).then(() => toast(N[ch][0] + ': ' + (mode < 0 ? 'AUTO' : mode ? 'ON' : 'OFF') + ' sent'))
     .catch(err => toast('Not sent: ' + err.message));
   setTimeout(() => { delete pending[ch]; renderLive(L); }, DEMO ? 800 : 12000);
+};
+
+$('stg').onclick = e => {
+  const b = e.target.closest('button[data-s]'); if (!b || !L) return;
+  const s = +b.dataset.s; if (s === L.stage) return;
+  if (!confirm('Change the grow stage to ' + SG[s] + '? This changes light, misting and venting.')) return;
+  pendingStage = s; renderLive(L);
+  api.set('chamber/cmd', { ch: 9, mode: s, at: api.now() }).then(() => toast('Stage: ' + SG[s] + ' sent'))
+    .catch(err => toast('Not sent: ' + err.message));
+  setTimeout(() => { pendingStage = -1; $('stgNote').textContent = 'Colonisation: dark, no misting, exhaust only for heat. Pinning and Fruiting: light, misting and CO2 venting on.'; renderLive(L); }, DEMO ? 800 : 20000);
 };
 
 /* ---------------- graphs ---------------- */
