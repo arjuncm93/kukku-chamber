@@ -1,0 +1,26 @@
+# Messages the owner on Telegram when the chamber board stops reporting to
+# Firebase for 20 min, and again when it is back. Prints no secrets.
+name: Offline alert
+on:
+  schedule:
+    - cron: "*/15 * * * *"      # GitHub may run it 5-15 min late
+  workflow_dispatch:              # "Run workflow" button: sends a test message
+    inputs:
+      test: { description: "Send a test message", type: boolean, default: true }
+permissions:
+  contents: read
+concurrency: { group: offline-alert, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/watch.py
+        env:
+          FB_API_KEY:   ${{ secrets.FB_API_KEY }}
+          WATCH_EMAIL:  ${{ secrets.WATCH_EMAIL }}
+          WATCH_PASS:   ${{ secrets.WATCH_PASS }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_IDS:  ${{ secrets.TG_CHAT_IDS }}
+          TEST:         ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '0' }}
